@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WolVix</title>
+<style>
+:root{color-scheme:dark;--bg:#06101a;--fg:#e4f4f7;--c:#6fd3dc;--d:#1b3442;--a:#f2c572}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:auto;padding:20px;text-align:center}
+h1{font-weight:300;letter-spacing:.2em;margin:0}
+#orb{width:170px;height:170px;border-radius:50%;margin:28px auto;border:2px solid #ffc928;background:transparent;padding:18px;color:var(--fg);font:inherit;display:block}
+#orb svg{width:100%;height:100%}
+#orb.oye{border-color:var(--a);animation:p 1s infinite alternate}
+#orb.habla{animation:p .35s infinite alternate}
+@keyframes p{to{transform:scale(1.08);box-shadow:0 0 40px #ffc928}}
+@media(prefers-reduced-motion:reduce){#orb{animation:none!important}}
+#log{text-align:left;min-height:6em}
+#log p{border-left:2px solid var(--d);padding-left:10px}
+#log p.yo{border-color:var(--a)}
+input,button.b{box-sizing:border-box;width:100%;padding:12px;margin-top:8px;background:transparent;color:var(--fg);border:1px solid var(--d);border-radius:8px;font:inherit}
+details{text-align:left;margin-top:16px}
+</style>
+</head>
+<body>
+<h1>WolVix</h1>
+<p id="estado" role="status">Toca al lobo y habla</p>
+<button id="orb" aria-label="Activar a WolVix"><svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#ffc928" d="M12 8 36 26 50 22 64 26 88 8 85 42 96 60 76 66 62 86 50 94 38 86 24 66 4 60 15 42Z"/><path fill="#c98b00" d="M19 18 32 29 21 38ZM81 18 68 29 79 38Z"/><path fill="#fff1b8" d="M24 66 42 58 50 46 58 58 76 66 62 86 50 94 38 86Z"/><path fill="#06101a" d="M27 45 43 50 32 54ZM73 45 57 50 68 54ZM42 76H58L50 85Z"/></svg></button>
+<div id="log" aria-live="polite"></div>
+<input id="txt" placeholder="O escribe aquí y presiona Enter" aria-label="Escribir a WolVix">
+<button class="b" id="callar">Detener voz</button>
+<button class="b" id="probar">Probar voz</button>
+<label class="b">Cargar voz de WolVix (MP3)<input id="voz" type="file" accept="audio/*"></label>
+<details>
+<summary>Conectar Gemini (opcional)</summary>
+<p>Pega tu clave de Google AI Studio. Se guarda solo en este navegador. No la compartas ni la subas a GitHub.</p>
+<input id="key" type="password" aria-label="Clave de Gemini">
+<button class="b" id="guardar">Guardar clave</button>
+<button class="b" id="borrar">Borrar clave</button>
+</details>
+<script>
+const $=id=>document.getElementById(id), orb=$('orb'), hist=[];
+const estado=t=>$('estado').textContent=t;
+const leer=()=>{try{return localStorage.getItem('wk')||''}catch(e){return''}};
+function anota(t,yo){const p=document.createElement('p');p.textContent=t;if(yo)p.className='yo';$('log').prepend(p)}
+let activo=false, despierto=false, hablando=false, turno=0;
+function escuchar(){if(rec&&activo&&!hablando){try{rec.start()}catch(e){}}}
+function fin(){hablando=false;orb.className=activo?'oye':'';estado(!activo?'Toca al lobo y habla':despierto?'Te escucho':'Di: WolVix, ¿estás disponible?');setTimeout(escuchar,300)}
+function voz(t,n){
+  if(!window.speechSynthesis)return fin();
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t.replace(/[*#_`]/g,''));
+  u.lang='es-US';u.pitch=.8;
+  u.onend=u.onerror=()=>{if(n===turno)fin()};
+  speechSynthesis.speak(u);
+}
+function hablar(t,audio){
+  anota(t);const n=++turno;hablando=true;orb.className='habla';if(rec)rec.abort();
+  if(!audio)return voz(t,n);
+  let g;try{g=localStorage.getItem('wv')}catch(e){}
+  const s=new Audio(g||audio);let f=false;const resp=()=>{if(!f){f=true;voz(t,n)}};
+  s.onended=()=>{if(n===turno)fin()};s.onerror=resp;s.play().catch(resp);
+}
+function local(q){
+  const s=q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  if(/hora/.test(s))return 'Son las '+new Date().toLocaleTimeString('es-HN',{hour:'numeric',minute:'2-digit'})+'.';
+  if(/fecha|que dia/.test(s))return 'Hoy es '+new Date().toLocaleDateString('es-HN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'.';
+  if(/quien eres|tu nombre/.test(s))return 'Soy WolVix, el asistente de Turcios Advanced Systems.';
+  if(/superfluido/.test(s))return 'Un superfluido fluye sin fricción. Si un obstáculo lo atraviesa por encima de cierta velocidad, aparecen remolinos cuantizados.';
+  if(/hola|buenos|buenas/.test(s))return 'Hola, Diego. Te escucho.';
+  return null;
+}
+async function responder(q){
+  anota(q,true);
+  const r=local(q); if(r)return hablar(r);
+  const k=leer();
+  if(!k)return hablar('Para preguntas abiertas necesito que conectes Gemini en la parte de abajo.');
+  estado('Pensando…');
+  hist.push({role:'user',parts:[{text:q}]});
+  try{
+    const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':k},body:JSON.stringify({
+      systemInstruction:{parts:[{text:'Eres WolVix, asistente de voz de Diego. Respondes en español, breve, cordial y sin formato. Si no sabes algo, dilo. Distingue física establecida de hipótesis.'}]},
+      contents:hist.slice(-9)})});
+    const j=await res.json();
+    if(!res.ok)throw new Error(res.status+': '+j.error.message);
+    const t=j.candidates[0].content.parts.map(p=>p.text||'').join('');
+    hist.push({role:'model',parts:[{text:t}]});
+    hablar(t);
+  }catch(e){hist.pop();estado('Error de Gemini');anota('No pude consultar a Gemini. '+e.message)}
+}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec;
+function oido(q){
+  const s=q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  if(/disponible/.test(s)){despierto=true;anota(q,true);return hablar('Para usted siempre, joven Turcios.','disponible.mp3')}
+  if(!despierto){estado('Oí: '+q);return}
+  if(/descansa|adios/.test(s)){despierto=false;anota(q,true);return hablar('Quedo atento.')}
+  responder(q);
+}
+if(SR){
+  rec=new SR();rec.lang='es-HN';rec.continuous=true;
+  rec.onresult=e=>oido(e.results[e.results.length-1][0].transcript);
+  rec.onerror=e=>{if(e.error==='aborted'||e.error==='no-speech')return;activo=false;orb.className='';estado('Error del micrófono: '+e.error)};
+  rec.onend=()=>setTimeout(escuchar,400);
+}else estado('Este navegador no reconoce voz. Usa Chrome.');
+orb.onclick=()=>{if(!rec)return;activo=!activo;if(activo){fin();escuchar()}else{despierto=false;turno++;hablando=false;rec.abort();if(window.speechSynthesis)speechSynthesis.cancel();orb.className='';estado('Micrófono apagado')}};
+$('callar').onclick=()=>{turno++;if(window.speechSynthesis)speechSynthesis.cancel();fin()};
+$('probar').onclick=()=>hablar('Para usted siempre, joven Turcios.','disponible.mp3');
+$('voz').onchange=e=>{const f=e.target.files[0];if(!f)return;const l=new FileReader();l.onload=()=>{try{localStorage.setItem('wv',l.result);hablar('Para usted siempre, joven Turcios.','disponible.mp3')}catch(x){estado('No se pudo guardar el audio')}};l.readAsDataURL(f)};
+$('txt').onkeydown=e=>{if(e.key==='Enter'&&e.target.value.trim()){responder(e.target.value.trim());e.target.value=''}};
+$('guardar').onclick=()=>{try{localStorage.setItem('wk',$('key').value.trim());$('key').value='';estado('Clave guardada')}catch(e){estado('No se pudo guardar la clave')}};
+$('borrar').onclick=()=>{try{localStorage.removeItem('wk');estado('Clave borrada')}catch(e){}};
+</script>
+</body>
+</html>
